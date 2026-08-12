@@ -9,7 +9,7 @@ import pygame
 # Initialize Pygame and Mixer
 pygame.init()
 try:
-    pygame.mixer.init(frequency=44100, size=-16, channels=1, buffer=512)
+    pygame.mixer.init(frequency=44100, size=-16, channels=2, buffer=512)
 except Exception:
     pass
 
@@ -31,14 +31,15 @@ RED = (225, 29, 72)
 GREEN = (34, 197, 94)
 
 # Confirmation Modal Specific Colors
-MODAL_BG = (30, 27, 58)             # Rich Deep Slate Indigo
-MODAL_WARN_TEXT = (255, 77, 77)     # High-Visibility Coral Red
+MODAL_BG = (30, 27, 58)  # Rich Deep Slate Indigo
+MODAL_WARN_TEXT = (255, 77, 77)  # High-Visibility Coral Red
 FOOTER_TEXT_COLOR = (180, 210, 240)  # Bright Crisp Blue-White for Footer
 
-# Button Aesthetic Themes
-BTN_UNIFORM = (45, 38, 84)
-BTN_PARROT_GREEN_HOVER = (163, 230, 53)  # Parrot Green Hover
-BTN_PARROT_TEXT_HOVER = (15, 23, 42)     # Dark Charcoal Text on Hover
+# Transparent Glassmorphism Themes (RGBA)
+# 0% Opacity -> Alpha = 0 (100% Fully Transparent Fill)
+GLASS_BG_RGBA = (0, 0, 0, 0)  # Fully Transparent Background
+GLASS_HOVER_RGBA = (163, 230, 53, 190)  # Translucent Parrot Green Hover
+GLASS_TEXT_HOVER = (15, 23, 42)  # Dark Charcoal Text on Hover
 
 # 10 Level Color Palettes
 LEVEL_PALETTES = {
@@ -72,7 +73,6 @@ clock = pygame.time.Clock()
 font = pygame.font.SysFont("Segoe UI", 19, bold=True)
 large_font = pygame.font.SysFont("Segoe UI", 38, bold=True)
 
-# Stylish Aesthetic Title Font (Art Arcade Style)
 try:
     title_font = pygame.font.SysFont("Impact", 54)
 except Exception:
@@ -85,7 +85,29 @@ modal_body_font = pygame.font.SysFont("Segoe UI", 16, bold=True)
 # Storage Paths
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 SAVE_FILE = os.path.join(SCRIPT_DIR, "save_data.json")
-IMAGE_PATH = os.path.join(SCRIPT_DIR, "background.jpg")
+
+
+def load_game_logo():
+    """Scans for landscape logo files (logo.png, logo.jpg, logo.webp). Returns surface or None."""
+    logo_names = ["logo.png", "logo.jpg", "logo.jpeg", "logo.webp"]
+    target_w, target_h = 480, 120
+
+    for name in logo_names:
+        full_path = os.path.join(SCRIPT_DIR, name)
+        if os.path.exists(full_path):
+            try:
+                img = pygame.image.load(full_path)
+                scaled_logo = pygame.transform.smoothscale(
+                    img, (target_w, target_h)
+                )
+                print(f"SUCCESS: Loaded landscape logo from '{full_path}'")
+                return scaled_logo
+            except Exception as e:
+                print(f"WARNING: Found '{full_path}' but failed to load ({e}).")
+    return None
+
+
+game_logo_image = load_game_logo()
 
 
 def create_tone_sound(freq, duration=0.1, wave_type="sine", vol=0.25):
@@ -95,21 +117,16 @@ def create_tone_sound(freq, duration=0.1, wave_type="sine", vol=0.25):
         buf = array.array("h")
         for i in range(n_samples):
             t = float(i) / sample_rate
-            if wave_type == "sine":
-                val = math.sin(2.0 * math.pi * freq * t)
-            elif wave_type == "paddle":
-                # Resonant tone for slider hit
+            if wave_type == "paddle":
                 decay = max(0.0, 1.0 - (i / n_samples))
-                val = math.sin(2.0 * math.pi * (freq + (i * 0.5)) * t) * decay
+                val = math.sin(2.0 * math.pi * (160 + (i * 0.1)) * t) * decay
             elif wave_type == "pop":
                 decay = max(0.0, 1.0 - (i / n_samples))
                 val = math.sin(2.0 * math.pi * (freq - (i * 2)) * t) * decay
             elif wave_type == "gameover":
                 f = max(50.0, freq - (i * 0.03))
                 val = (
-                    1.0
-                    if math.sin(2.0 * math.pi * f * t) > 0
-                    else -1.0
+                    1.0 if math.sin(2.0 * math.pi * f * t) > 0 else -1.0
                 ) * max(0.0, 1.0 - (i / n_samples))
             elif wave_type == "fanfare":
                 step = int(i / (sample_rate * 0.08))
@@ -124,10 +141,49 @@ def create_tone_sound(freq, duration=0.1, wave_type="sine", vol=0.25):
         return None
 
 
-snd_paddle_hit = create_tone_sound(320, 0.08, wave_type="paddle", vol=0.35)
-snd_brick_pop = create_tone_sound(680, 0.06, wave_type="pop", vol=0.3)
-snd_gameover = create_tone_sound(400, 0.6, wave_type="gameover", vol=0.35)
-snd_congratulations = create_tone_sound(440, 0.4, wave_type="fanfare", vol=0.3)
+def load_audio_file(base_names, fallback_type, freq=440, duration=0.1):
+    extensions = [".mp3", ".wav", ".ogg"]
+    for name in base_names:
+        for ext in extensions:
+            file_path = os.path.join(SCRIPT_DIR, name + ext)
+            if os.path.exists(file_path):
+                try:
+                    snd = pygame.mixer.Sound(file_path)
+                    return snd
+                except Exception:
+                    pass
+    return create_tone_sound(freq, duration, wave_type=fallback_type)
+
+
+def init_background_music():
+    extensions = [".mp3", ".wav", ".ogg"]
+    for base in ["bgm", "background", "music"]:
+        for ext in extensions:
+            file_path = os.path.join(SCRIPT_DIR, base + ext)
+            if os.path.exists(file_path):
+                try:
+                    pygame.mixer.music.load(file_path)
+                    pygame.mixer.music.set_volume(0.3)
+                    pygame.mixer.music.play(-1)
+                    return
+                except Exception:
+                    pass
+
+
+snd_paddle_hit = load_audio_file(
+    ["paddle", "slider", "hit"], "paddle", freq=180, duration=0.08
+)
+snd_brick_pop = load_audio_file(
+    ["brick", "pop", "shatter"], "pop", freq=680, duration=0.06
+)
+snd_gameover = load_audio_file(
+    ["gameover", "die", "fail"], "gameover", freq=400, duration=0.6
+)
+snd_congratulations = load_audio_file(
+    ["win", "victory", "fanfare"], "fanfare", freq=440, duration=0.4
+)
+
+init_background_music()
 
 
 def load_all_user_data():
@@ -163,15 +219,29 @@ def create_procedural_background():
     return bg
 
 
-def load_background():
-    try:
-        bg = pygame.image.load(IMAGE_PATH)
-        return pygame.transform.scale(bg, (DEFAULT_WIDTH, DEFAULT_HEIGHT))
-    except Exception:
-        return create_procedural_background()
+def load_background_image(possible_names):
+    extensions = [".jpg", ".png", ".jpeg", ".webp"]
+    for base in possible_names:
+        for ext in extensions:
+            path = os.path.join(SCRIPT_DIR, base + ext)
+            if os.path.exists(path):
+                try:
+                    img = pygame.image.load(path)
+                    print(f"SUCCESS: Loaded background '{path}'")
+                    return pygame.transform.scale(
+                        img, (DEFAULT_WIDTH, DEFAULT_HEIGHT)
+                    )
+                except Exception:
+                    pass
+    return create_procedural_background()
 
 
-background_image = load_background()
+menu_background_image = load_background_image(
+    ["menu_background", "menu_bg", "menu"]
+)
+gameplay_background_image = load_background_image(
+    ["gameplay_background", "gameplay_bg", "background", "game_bg"]
+)
 
 
 def draw_vector_heart(surface, x, y, size=18, color=RED):
@@ -195,8 +265,14 @@ class Dropdown:
         self.hovered_option = -1
 
     def draw(self, surface):
-        pygame.draw.rect(surface, BTN_UNIFORM, self.rect, border_radius=6)
-        pygame.draw.rect(surface, CYAN, self.rect, width=2, border_radius=6)
+        # 0% Opacity Translucent Rounded Glass Box
+        glass = pygame.Surface(
+            (self.rect.width, self.rect.height), pygame.SRCALPHA
+        )
+        glass.fill(GLASS_BG_RGBA)
+        surface.blit(glass, self.rect.topleft)
+
+        pygame.draw.rect(surface, CYAN, self.rect, width=2, border_radius=16)
 
         txt = font.render(f"User: {self.selected_option}", True, WHITE)
         txt_rect = txt.get_rect()
@@ -206,7 +282,6 @@ class Dropdown:
         txt_rect.topleft = (start_x, self.rect.centery - txt_rect.height // 2)
         surface.blit(txt, txt_rect)
 
-        # Vector Down-Arrow Triangle
         arrow_x = start_x + txt_rect.width + 10
         arrow_y = self.rect.centery - 2
         arrow_pts = [
@@ -224,19 +299,23 @@ class Dropdown:
                     self.rect.width,
                     self.rect.height,
                 )
+                opt_glass = pygame.Surface(
+                    (opt_rect.width, opt_rect.height), pygame.SRCALPHA
+                )
                 bg_col = (
-                    BTN_PARROT_GREEN_HOVER
+                    GLASS_HOVER_RGBA
                     if i == self.hovered_option
-                    else DARK_GRAY
+                    else (20, 25, 45, 210)
                 )
                 text_col = (
-                    BTN_PARROT_TEXT_HOVER
+                    GLASS_TEXT_HOVER
                     if i == self.hovered_option
                     else (GOLD if opt == self.selected_option else WHITE)
                 )
-                pygame.draw.rect(surface, bg_col, opt_rect, border_radius=4)
+                opt_glass.fill(bg_col)
+                surface.blit(opt_glass, opt_rect.topleft)
                 pygame.draw.rect(
-                    surface, CYAN, opt_rect, width=1, border_radius=4
+                    surface, CYAN, opt_rect, width=1, border_radius=10
                 )
 
                 opt_txt = font.render(opt, True, text_col)
@@ -282,6 +361,7 @@ class Dropdown:
 
 
 class Button3D:
+    """0% Opacity Fully Transparent 3D Glass Button with Extra Rounded Corners (Radius = 16)."""
 
     def __init__(
         self,
@@ -292,9 +372,9 @@ class Button3D:
         height,
         callback,
         enabled=True,
-        color=BTN_UNIFORM,
-        hover_color=BTN_PARROT_GREEN_HOVER,
-        hover_text_color=BTN_PARROT_TEXT_HOVER,
+        rgba_color=GLASS_BG_RGBA,
+        hover_rgba=GLASS_HOVER_RGBA,
+        hover_text_color=GLASS_TEXT_HOVER,
         icon=None,
     ):
         self.text = text
@@ -302,8 +382,8 @@ class Button3D:
         self.callback = callback
         self.is_hovered = False
         self.enabled = enabled
-        self.base_color = color
-        self.hover_color = hover_color
+        self.base_rgba = rgba_color
+        self.hover_rgba = hover_rgba
         self.hover_text_color = hover_text_color
         self.icon = icon
 
@@ -355,30 +435,24 @@ class Button3D:
 
     def draw(self, surface):
         if not self.enabled:
-            face_color, shadow_color, text_color, depth = (
-                (35, 42, 54),
-                (20, 24, 30),
-                GRAY,
-                2,
-            )
+            fill_rgba = (0, 0, 0, 0)
+            text_color = GRAY
+            shadow_rgba = (0, 0, 0, 0)
+            depth = 2
         elif self.is_hovered:
-            face_color, shadow_color, text_color, depth = (
-                self.hover_color,
-                (15, 20, 30),
-                self.hover_text_color,
-                3,
-            )
+            fill_rgba = self.hover_rgba
+            text_color = self.hover_text_color
+            shadow_rgba = (0, 0, 0, 60)
+            depth = 3
         else:
-            face_color, shadow_color, text_color, depth = (
-                self.base_color,
-                (20, 26, 38),
-                (235, 240, 250),
-                5,
-            )
+            fill_rgba = self.base_rgba
+            text_color = WHITE
+            shadow_rgba = (0, 0, 0, 0)
+            depth = 5
 
         offset_y = 5 - depth if self.enabled else 3
         shadow_rect = pygame.Rect(
-            self.rect.x, self.rect.y + 5, self.rect.width, self.rect.height
+            self.rect.x, self.rect.y + 4, self.rect.width, self.rect.height
         )
         face_rect = pygame.Rect(
             self.rect.x,
@@ -387,20 +461,32 @@ class Button3D:
             self.rect.height,
         )
 
-        pygame.draw.rect(surface, shadow_color, shadow_rect, border_radius=8)
-        pygame.draw.rect(surface, face_color, face_rect, border_radius=8)
-
-        if self.enabled:
-            light = tuple(min(255, c + 45) for c in face_color)
-            pygame.draw.line(
-                surface, light, face_rect.topleft, face_rect.topright, 2
+        # Draw Hover Shadow if Hovered
+        if self.is_hovered:
+            shadow_surf = pygame.Surface(
+                (self.rect.width, self.rect.height), pygame.SRCALPHA
             )
-            pygame.draw.line(
-                surface, light, face_rect.topleft, face_rect.bottomleft, 2
+            pygame.draw.rect(
+                shadow_surf, shadow_rgba, shadow_surf.get_rect(), border_radius=16
             )
+            surface.blit(shadow_surf, shadow_rect.topleft)
 
-        border = CYAN if self.is_hovered and self.enabled else (75, 65, 120)
-        pygame.draw.rect(surface, border, face_rect, width=2, border_radius=8)
+        # 0% Opacity Fully Transparent Glass Face Body
+        face_surf = pygame.Surface(
+            (self.rect.width, self.rect.height), pygame.SRCALPHA
+        )
+        pygame.draw.rect(
+            face_surf, fill_rgba, face_surf.get_rect(), border_radius=16
+        )
+        surface.blit(face_surf, face_rect.topleft)
+
+        # Neon Rounded Border Edge Accent
+        border_col = (
+            CYAN if self.is_hovered and self.enabled else (200, 220, 255, 200)
+        )
+        pygame.draw.rect(
+            surface, border_col, face_rect, width=2, border_radius=16
+        )
 
         txt_surf = font.render(self.text, True, text_color)
 
@@ -414,7 +500,8 @@ class Button3D:
                 surface, icon_cx, face_rect.centery, text_color
             )
             surface.blit(
-                txt_surf, (text_x, face_rect.centery - txt_surf.get_height() // 2)
+                txt_surf,
+                (text_x, face_rect.centery - txt_surf.get_height() // 2),
             )
         else:
             surface.blit(txt_surf, txt_surf.get_rect(center=face_rect.center))
@@ -684,7 +771,10 @@ class Game:
             self.user_to_delete = name
 
     def execute_delete_user(self):
-        if self.user_to_delete and self.user_to_delete in self.save_data["profiles"]:
+        if (
+            self.user_to_delete
+            and self.user_to_delete in self.save_data["profiles"]
+        ):
             name = self.user_to_delete
             del self.save_data["profiles"][name]
             if self.active_profile == name:
@@ -738,7 +828,7 @@ class Game:
         profiles = list(self.save_data["profiles"].keys())
         self.main_dropdown = Dropdown(
             DEFAULT_WIDTH // 2 - 130,
-            130,
+            150,
             260,
             38,
             profiles,
@@ -765,7 +855,7 @@ class Game:
             Button3D(
                 "Start Game",
                 cx,
-                195,
+                205,
                 bw,
                 bh,
                 lambda: setattr(self, "state", "LEVEL_SELECT"),
@@ -773,7 +863,7 @@ class Game:
             Button3D(
                 "Profiles",
                 cx,
-                260,
+                270,
                 bw,
                 bh,
                 lambda: setattr(self, "state", "PROFILES"),
@@ -781,12 +871,12 @@ class Game:
             Button3D(
                 "High Score",
                 cx,
-                325,
+                335,
                 bw,
                 bh,
                 lambda: setattr(self, "state", "HIGH_SCORE"),
             ),
-            Button3D("Exit Game", cx, 390, bw, bh, sys.exit),
+            Button3D("Exit Game", cx, 400, bw, bh, sys.exit),
         ]
 
         self.pause_menu_buttons = [
@@ -881,10 +971,11 @@ class Game:
             ),
         ]
 
+        # Perfectly Aligned Add Button (Y = 140, Height = 40)
         self.add_profile_button = Button3D(
             "Add",
             DEFAULT_WIDTH // 2 + 85,
-            120,
+            140,
             75,
             40,
             self.submit_profile_action,
@@ -916,7 +1007,7 @@ class Game:
 
     def refresh_profile_buttons(self):
         self.profile_action_buttons = []
-        y = 190
+        y = 200
         for name in list(self.save_data["profiles"].keys())[:4]:
             is_active = name == self.active_profile
             b_sel = Button3D(
@@ -926,7 +1017,7 @@ class Game:
                 190,
                 38,
                 lambda n=name: self.select_user(n),
-                color=(65, 55, 115) if is_active else BTN_UNIFORM,
+                rgba_color=(65, 55, 115, 140) if is_active else GLASS_BG_RGBA,
             )
             b_ren = Button3D(
                 "Rename",
@@ -972,42 +1063,38 @@ class Game:
                 bh,
                 lambda lvl=i: self.set_level(lvl),
                 enabled=unlocked,
-                color=(65, 55, 115) if unlocked else (30, 35, 45),
+                rgba_color=(65, 55, 115, 140)
+                if unlocked
+                else (30, 35, 45, 0),
             )
             self.level_buttons.append(btn)
 
-    def draw_clipart_logo(self, surface, x, y):
-        """Draws 3D brick clipart icon with generous horizontal spacing from title."""
-        r1 = pygame.Rect(x, y + 8, 38, 20)
-        pygame.draw.rect(surface, RED, r1, border_radius=3)
-        pygame.draw.rect(
-            surface, (255, 120, 120), (x, y + 8, 38, 5), border_radius=2
-        )
-        pygame.draw.rect(surface, WHITE, r1, width=1, border_radius=3)
+    def draw_landscape_logo_area(self, surface, center_x, top_y):
+        """Renders uploadable landscape logo image 100% horizontally centered dynamically."""
+        if game_logo_image:
+            logo_rect = game_logo_image.get_rect(centerx=center_x, top=top_y)
+            surface.blit(game_logo_image, logo_rect)
+        else:
+            target_w, target_h = 480, 120
+            start_x = center_x - (target_w // 2)
+            banner_rect = pygame.Rect(start_x, top_y, target_w, target_h)
 
-        r2 = pygame.Rect(x + 18, y - 10, 38, 20)
-        pygame.draw.rect(surface, CYAN, r2, border_radius=3)
-        pygame.draw.rect(
-            surface, (150, 240, 255), (x + 18, y - 10, 38, 5), border_radius=2
-        )
-        pygame.draw.rect(surface, WHITE, r2, width=1, border_radius=3)
+            # Fully Transparent Glass Banner Fallback
+            glass = pygame.Surface((target_w, target_h), pygame.SRCALPHA)
+            glass.fill(GLASS_BG_RGBA)
+            surface.blit(glass, banner_rect.topleft)
 
-        pygame.draw.circle(surface, GOLD, (x + 52, y + 26), 6)
+            pygame.draw.rect(
+                surface, CYAN, banner_rect, width=2, border_radius=16
+            )
 
-    def draw_aesthetic_title(self, surface, text, center_x, top_y):
-        """Renders a stylish 3D layered Giffy/Arcade style title banner."""
-        # Layer 1: Dark 3D Shadow
-        s_shadow = title_font.render(text, True, (10, 12, 22))
-        surface.blit(s_shadow, (center_x - s_shadow.get_width() // 2 + 4, top_y + 4))
+            t1 = font.render("UPLOAD LANDSCAPE LOGO HERE", True, GOLD)
+            t2 = footer_font.render(
+                "(Place 'logo.png' in game folder)", True, LIGHT_GRAY
+            )
 
-        # Layer 2: Neon Cyan Glow Stroke
-        s_glow = title_font.render(text, True, CYAN)
-        surface.blit(s_glow, (center_x - s_glow.get_width() // 2 - 2, top_y - 1))
-        surface.blit(s_glow, (center_x - s_glow.get_width() // 2 + 2, top_y + 1))
-
-        # Layer 3: Main Crisp White Face
-        s_main = title_font.render(text, True, WHITE)
-        surface.blit(s_main, (center_x - s_main.get_width() // 2, top_y))
+            surface.blit(t1, (center_x - t1.get_width() // 2, top_y + 35))
+            surface.blit(t2, (center_x - t2.get_width() // 2, top_y + 70))
 
     def create_shatter_effect(self, brick):
         if snd_brick_pop:
@@ -1137,7 +1224,6 @@ class Game:
                         if snd_gameover:
                             snd_gameover.play()
 
-            # Slider Paddle Collision with Bounce Sound
             if self.ball.rect.colliderect(self.paddle.rect) and self.ball.dy > 0:
                 self.ball.dy *= -1
                 if snd_paddle_hit:
@@ -1183,11 +1269,16 @@ class Game:
 
     def draw_developer_footer(self):
         copy_txt = footer_font.render(
-            "© 2026 RD Developers Pvt Ltd. All Rights Reserved.", True, FOOTER_TEXT_COLOR
+            "© 2026 RD Developers Pvt Ltd. All Rights Reserved.",
+            True,
+            FOOTER_TEXT_COLOR,
         )
         self.game_surface.blit(
             copy_txt,
-            (DEFAULT_WIDTH // 2 - copy_txt.get_width() // 2, DEFAULT_HEIGHT - 25),
+            (
+                DEFAULT_WIDTH // 2 - copy_txt.get_width() // 2,
+                DEFAULT_HEIGHT - 25,
+            ),
         )
 
     def draw_delete_confirmation_modal(self):
@@ -1197,22 +1288,43 @@ class Game:
         self.game_surface.blit(overlay, (0, 0))
 
         box_rect = pygame.Rect(DEFAULT_WIDTH // 2 - 230, 175, 460, 220)
-        pygame.draw.rect(self.game_surface, MODAL_BG, box_rect, border_radius=12)
-        pygame.draw.rect(self.game_surface, RED, box_rect, width=2, border_radius=12)
+        pygame.draw.rect(
+            self.game_surface, MODAL_BG, box_rect, border_radius=12
+        )
+        pygame.draw.rect(
+            self.game_surface, RED, box_rect, width=2, border_radius=12
+        )
 
-        t1 = modal_title_font.render(f"Delete profile '{self.user_to_delete}'?", True, GOLD)
-        t2 = modal_body_font.render("Are you sure you want to delete this user profile?", True, WHITE)
-        t3 = modal_body_font.render("This process is permanent and cannot be undone.", True, MODAL_WARN_TEXT)
+        t1 = modal_title_font.render(
+            f"Delete profile '{self.user_to_delete}'?", True, GOLD
+        )
+        t2 = modal_body_font.render(
+            "Are you sure you want to delete this user profile?", True, WHITE
+        )
+        t3 = modal_body_font.render(
+            "This process is permanent and cannot be undone.",
+            True,
+            MODAL_WARN_TEXT,
+        )
 
-        self.game_surface.blit(t1, (DEFAULT_WIDTH // 2 - t1.get_width() // 2, 205))
-        self.game_surface.blit(t2, (DEFAULT_WIDTH // 2 - t2.get_width() // 2, 255))
-        self.game_surface.blit(t3, (DEFAULT_WIDTH // 2 - t3.get_width() // 2, 285))
+        self.game_surface.blit(
+            t1, (DEFAULT_WIDTH // 2 - t1.get_width() // 2, 205)
+        )
+        self.game_surface.blit(
+            t2, (DEFAULT_WIDTH // 2 - t2.get_width() // 2, 255)
+        )
+        self.game_surface.blit(
+            t3, (DEFAULT_WIDTH // 2 - t3.get_width() // 2, 285)
+        )
 
         self.confirm_yes_btn.draw(self.game_surface)
         self.confirm_no_btn.draw(self.game_surface)
 
     def draw(self):
-        self.game_surface.blit(background_image, (0, 0))
+        if self.state in ("PLAYING", "PAUSED"):
+            self.game_surface.blit(gameplay_background_image, (0, 0))
+        else:
+            self.game_surface.blit(menu_background_image, (0, 0))
 
         if self.state in ("PLAYING", "PAUSED"):
             for brick in self.bricks:
@@ -1234,7 +1346,9 @@ class Game:
             for h in range(3):
                 hx = DEFAULT_WIDTH - 80 + (h * 24)
                 color = RED if h < self.lives else DARK_GRAY
-                draw_vector_heart(self.game_surface, hx, 22, size=18, color=color)
+                draw_vector_heart(
+                    self.game_surface, hx, 22, size=18, color=color
+                )
 
             if self.game_over or self.game_won:
                 overlay = pygame.Surface((DEFAULT_WIDTH, DEFAULT_HEIGHT))
@@ -1258,24 +1372,21 @@ class Game:
                     for btn in self.win_buttons:
                         btn.draw(self.game_surface)
 
+        if self.state in ("MENU", "PROFILES", "LEVEL_SELECT", "HIGH_SCORE"):
+            self.draw_landscape_logo_area(
+                self.game_surface, DEFAULT_WIDTH // 2, 20
+            )
+
         if self.state in ("MENU", "PAUSED"):
             if self.state == "PAUSED":
                 overlay = pygame.Surface((DEFAULT_WIDTH, DEFAULT_HEIGHT))
                 overlay.set_alpha(180)
                 overlay.fill((10, 12, 18))
                 self.game_surface.blit(overlay, (0, 0))
-
-            title_str = "PAUSED" if self.state == "PAUSED" else "BRICK BREAKER"
-            title_x = DEFAULT_WIDTH // 2
-
-            if self.state == "MENU":
-                # Draw Clipart Logo with extra spacing (shifted left by 195px)
-                self.draw_clipart_logo(self.game_surface, title_x - 225, 65)
-                # Render Stylish Layered Art Title Banner
-                self.draw_aesthetic_title(self.game_surface, title_str, title_x + 25, 50)
-            else:
-                title = title_font.render(title_str, True, WHITE)
-                self.game_surface.blit(title, (title_x - title.get_width() // 2, 50))
+                title = title_font.render("PAUSED", True, WHITE)
+                self.game_surface.blit(
+                    title, (DEFAULT_WIDTH // 2 - title.get_width() // 2, 50)
+                )
 
             buttons = (
                 self.pause_menu_buttons
@@ -1302,17 +1413,18 @@ class Game:
                 self.draw_developer_footer()
 
         elif self.state == "PROFILES":
-            title = title_font.render("PROFILES", True, CYAN)
-            self.game_surface.blit(
-                title, (DEFAULT_WIDTH // 2 - title.get_width() // 2, 40)
-            )
+            # Input Box Alignment
+            input_box = pygame.Rect(DEFAULT_WIDTH // 2 - 180, 140, 255, 40)
 
-            input_box = pygame.Rect(DEFAULT_WIDTH // 2 - 180, 120, 255, 40)
-            pygame.draw.rect(
-                self.game_surface, DARK_GRAY, input_box, border_radius=6
+            # 0% Opacity Glass Input Area
+            glass_input = pygame.Surface(
+                (input_box.width, input_box.height), pygame.SRCALPHA
             )
+            glass_input.fill(GLASS_BG_RGBA)
+            self.game_surface.blit(glass_input, input_box.topleft)
+
             pygame.draw.rect(
-                self.game_surface, CYAN, input_box, width=2, border_radius=6
+                self.game_surface, CYAN, input_box, width=2, border_radius=16
             )
 
             cursor = "|" if (pygame.time.get_ticks() // 500) % 2 == 0 else ""
@@ -1334,11 +1446,6 @@ class Game:
             self.draw_developer_footer()
 
         elif self.state == "LEVEL_SELECT":
-            title = title_font.render("SELECT LEVEL", True, GOLD)
-            self.game_surface.blit(
-                title, (DEFAULT_WIDTH // 2 - title.get_width() // 2, 40)
-            )
-
             for btn in self.level_buttons:
                 btn.draw(self.game_surface)
 
@@ -1346,11 +1453,6 @@ class Game:
             self.draw_developer_footer()
 
         elif self.state == "HIGH_SCORE":
-            title = title_font.render("HIGH SCORE", True, GOLD)
-            self.game_surface.blit(
-                title, (DEFAULT_WIDTH // 2 - title.get_width() // 2, 70)
-            )
-
             selected_user = self.hs_dropdown.selected_option
             user_data = self.save_data["profiles"].get(
                 selected_user, {"high_score": 0, "unlocked_level": 1}
