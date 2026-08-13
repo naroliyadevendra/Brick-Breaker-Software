@@ -31,15 +31,14 @@ RED = (225, 29, 72)
 GREEN = (34, 197, 94)
 
 # Confirmation Modal Specific Colors
-MODAL_BG = (30, 27, 58)  # Rich Deep Slate Indigo
-MODAL_WARN_TEXT = (255, 77, 77)  # High-Visibility Coral Red
-FOOTER_TEXT_COLOR = (180, 210, 240)  # Bright Crisp Blue-White for Footer
+MODAL_BG = (30, 27, 58)
+MODAL_WARN_TEXT = (255, 77, 77)
+FOOTER_TEXT_COLOR = (180, 210, 240)
 
 # Transparent Glassmorphism Themes (RGBA)
-# 0% Opacity -> Alpha = 0 (100% Fully Transparent Fill)
-GLASS_BG_RGBA = (0, 0, 0, 0)  # Fully Transparent Background
-GLASS_HOVER_RGBA = (163, 230, 53, 190)  # Translucent Parrot Green Hover
-GLASS_TEXT_HOVER = (15, 23, 42)  # Dark Charcoal Text on Hover
+GLASS_BG_RGBA = (0, 0, 0, 0)
+GLASS_HOVER_RGBA = (163, 230, 53, 190)
+GLASS_TEXT_HOVER = (15, 23, 42)
 
 # 10 Level Color Palettes
 LEVEL_PALETTES = {
@@ -88,7 +87,6 @@ SAVE_FILE = os.path.join(SCRIPT_DIR, "save_data.json")
 
 
 def load_game_logo():
-    """Scans for landscape logo files (logo.png, logo.jpg, logo.webp). Returns surface or None."""
     logo_names = ["logo.png", "logo.jpg", "logo.jpeg", "logo.webp"]
     target_w, target_h = 480, 120
 
@@ -100,10 +98,9 @@ def load_game_logo():
                 scaled_logo = pygame.transform.smoothscale(
                     img, (target_w, target_h)
                 )
-                print(f"SUCCESS: Loaded landscape logo from '{full_path}'")
                 return scaled_logo
-            except Exception as e:
-                print(f"WARNING: Found '{full_path}' but failed to load ({e}).")
+            except Exception:
+                pass
     return None
 
 
@@ -170,6 +167,7 @@ def init_background_music():
                     pass
 
 
+# Sound Effects Setup
 snd_paddle_hit = load_audio_file(
     ["paddle", "slider", "hit"], "paddle", freq=180, duration=0.08
 )
@@ -227,7 +225,6 @@ def load_background_image(possible_names):
             if os.path.exists(path):
                 try:
                     img = pygame.image.load(path)
-                    print(f"SUCCESS: Loaded background '{path}'")
                     return pygame.transform.scale(
                         img, (DEFAULT_WIDTH, DEFAULT_HEIGHT)
                     )
@@ -265,7 +262,6 @@ class Dropdown:
         self.hovered_option = -1
 
     def draw(self, surface):
-        # 0% Opacity Translucent Rounded Glass Box
         glass = pygame.Surface(
             (self.rect.width, self.rect.height), pygame.SRCALPHA
         )
@@ -361,7 +357,6 @@ class Dropdown:
 
 
 class Button3D:
-    """0% Opacity Fully Transparent 3D Glass Button with Extra Rounded Corners (Radius = 16)."""
 
     def __init__(
         self,
@@ -461,7 +456,6 @@ class Button3D:
             self.rect.height,
         )
 
-        # Draw Hover Shadow if Hovered
         if self.is_hovered:
             shadow_surf = pygame.Surface(
                 (self.rect.width, self.rect.height), pygame.SRCALPHA
@@ -471,7 +465,6 @@ class Button3D:
             )
             surface.blit(shadow_surf, shadow_rect.topleft)
 
-        # 0% Opacity Fully Transparent Glass Face Body
         face_surf = pygame.Surface(
             (self.rect.width, self.rect.height), pygame.SRCALPHA
         )
@@ -480,7 +473,6 @@ class Button3D:
         )
         surface.blit(face_surf, face_rect.topleft)
 
-        # Neon Rounded Border Edge Accent
         border_col = (
             CYAN if self.is_hovered and self.enabled else (200, 220, 255, 200)
         )
@@ -716,6 +708,8 @@ class Game:
         self.renaming_user = None
         self.user_to_delete = None
 
+        self.sound_enabled = True
+
         self.state = "MENU"
         self.paddle = Paddle()
         self.ball = Ball()
@@ -725,6 +719,19 @@ class Game:
         self.drop_interval = 60 * 12
 
         self.init_menus()
+
+    def play_sound(self, sound):
+        if self.sound_enabled and sound:
+            sound.play()
+
+    def toggle_sound(self):
+        self.sound_enabled = not self.sound_enabled
+        if self.sound_enabled:
+            pygame.mixer.music.unpause()
+            self.sound_btn.text = "Sound: ON"
+        else:
+            pygame.mixer.music.pause()
+            self.sound_btn.text = "Sound: OFF"
 
     @property
     def unlocked_level(self):
@@ -846,16 +853,27 @@ class Game:
         )
 
     def init_menus(self):
-        bw, bh = 320, 48
+        bw, bh = 320, 42
         cx = DEFAULT_WIDTH // 2 - bw // 2
+        start_y = 205
+        step_y = 45
 
         self.rebuild_dropdowns()
+
+        self.sound_btn = Button3D(
+            "Sound: ON",
+            cx,
+            start_y + (3 * step_y),
+            bw,
+            bh,
+            self.toggle_sound,
+        )
 
         self.main_menu_buttons = [
             Button3D(
                 "Start Game",
                 cx,
-                205,
+                start_y,
                 bw,
                 bh,
                 lambda: setattr(self, "state", "LEVEL_SELECT"),
@@ -863,7 +881,7 @@ class Game:
             Button3D(
                 "Profiles",
                 cx,
-                270,
+                start_y + step_y,
                 bw,
                 bh,
                 lambda: setattr(self, "state", "PROFILES"),
@@ -871,12 +889,13 @@ class Game:
             Button3D(
                 "High Score",
                 cx,
-                335,
+                start_y + (2 * step_y),
                 bw,
                 bh,
                 lambda: setattr(self, "state", "HIGH_SCORE"),
             ),
-            Button3D("Exit Game", cx, 400, bw, bh, sys.exit),
+            self.sound_btn,
+            Button3D("Exit Game", cx, start_y + (4 * step_y), bw, bh, sys.exit),
         ]
 
         self.pause_menu_buttons = [
@@ -971,7 +990,6 @@ class Game:
             ),
         ]
 
-        # Perfectly Aligned Add Button (Y = 140, Height = 40)
         self.add_profile_button = Button3D(
             "Add",
             DEFAULT_WIDTH // 2 + 85,
@@ -1070,7 +1088,6 @@ class Game:
             self.level_buttons.append(btn)
 
     def draw_landscape_logo_area(self, surface, center_x, top_y):
-        """Renders uploadable landscape logo image 100% horizontally centered dynamically."""
         if game_logo_image:
             logo_rect = game_logo_image.get_rect(centerx=center_x, top=top_y)
             surface.blit(game_logo_image, logo_rect)
@@ -1079,7 +1096,6 @@ class Game:
             start_x = center_x - (target_w // 2)
             banner_rect = pygame.Rect(start_x, top_y, target_w, target_h)
 
-            # Fully Transparent Glass Banner Fallback
             glass = pygame.Surface((target_w, target_h), pygame.SRCALPHA)
             glass.fill(GLASS_BG_RGBA)
             surface.blit(glass, banner_rect.topleft)
@@ -1097,8 +1113,7 @@ class Game:
             surface.blit(t2, (center_x - t2.get_width() // 2, top_y + 70))
 
     def create_shatter_effect(self, brick):
-        if snd_brick_pop:
-            snd_brick_pop.play()
+        self.play_sound(snd_brick_pop)
         for _ in range(14):
             px, py = random.randint(
                 brick.rect.left, brick.rect.right
@@ -1221,13 +1236,11 @@ class Game:
                     brick.rect.y += 22
                     if brick.rect.bottom >= self.paddle.rect.top:
                         self.game_over = True
-                        if snd_gameover:
-                            snd_gameover.play()
+                        self.play_sound(snd_gameover)
 
             if self.ball.rect.colliderect(self.paddle.rect) and self.ball.dy > 0:
                 self.ball.dy *= -1
-                if snd_paddle_hit:
-                    snd_paddle_hit.play()
+                self.play_sound(snd_paddle_hit)
                 hit_offset = (self.ball.x - self.paddle.x) / self.paddle.width
                 self.ball.dx = max(
                     -10.0,
@@ -1250,8 +1263,7 @@ class Game:
 
             if not self.bricks:
                 self.game_won = True
-                if snd_congratulations:
-                    snd_congratulations.play()
+                self.play_sound(snd_congratulations)
                 if self.current_level < 10:
                     self.unlocked_level = max(
                         self.unlocked_level, self.current_level + 1
@@ -1262,8 +1274,7 @@ class Game:
                 self.lives -= 1
                 if self.lives <= 0:
                     self.game_over = True
-                    if snd_gameover:
-                        snd_gameover.play()
+                    self.play_sound(snd_gameover)
                 else:
                     self.ball.reset()
 
@@ -1413,10 +1424,8 @@ class Game:
                 self.draw_developer_footer()
 
         elif self.state == "PROFILES":
-            # Input Box Alignment
             input_box = pygame.Rect(DEFAULT_WIDTH // 2 - 180, 140, 255, 40)
 
-            # 0% Opacity Glass Input Area
             glass_input = pygame.Surface(
                 (input_box.width, input_box.height), pygame.SRCALPHA
             )
