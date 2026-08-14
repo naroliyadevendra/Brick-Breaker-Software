@@ -728,10 +728,10 @@ class Game:
         self.sound_enabled = not self.sound_enabled
         if self.sound_enabled:
             pygame.mixer.music.unpause()
-            self.sound_btn.text = "Sound: ON"
+            self.sound_btn.text = "Sound: On"
         else:
             pygame.mixer.music.pause()
-            self.sound_btn.text = "Sound: OFF"
+            self.sound_btn.text = "Sound: Off"
 
     @property
     def unlocked_level(self):
@@ -861,7 +861,7 @@ class Game:
         self.rebuild_dropdowns()
 
         self.sound_btn = Button3D(
-            "Sound: ON",
+            "Sound: On",
             cx,
             start_y + (3 * step_y),
             bw,
